@@ -18,13 +18,7 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Install Java 17 (for d8)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Install Java 8 (default)
+      - name: Install Java 8
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -80,53 +74,28 @@ jobs:
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Provide dx wrapper
+      - name: Provide dx from build-tools 30.0.3
         run: |
-          echo "Java 17 for d8: $JAVA_HOME_17_X64"
-          "$JAVA_HOME_17_X64/bin/java" -version
-
-          BT_ROOT="$ANDROID_SDK_ROOT/build-tools"
+          BT="$ANDROID_SDK_ROOT/build-tools"
           echo "Installed build-tools:"
-          ls "$BT_ROOT"
-          BT_LATEST=$(ls "$BT_ROOT" | sort -V | tail -n 1)
-          BT_SRC="$BT_ROOT/$BT_LATEST"
+          ls "$BT"
 
-          BT_DIR=$(ls -d "$BT_ROOT"/37.* 2>/dev/null | head -n 1)
-          if [ -z "$BT_DIR" ]; then
-            BT_DIR="$BT_ROOT/37.0.0"
-            ln -s "$BT_SRC" "$BT_DIR"
-          fi
-          echo "Using build-tools dir: $BT_DIR"
-
-          if [ ! -f "$BT_DIR/lib/d8.jar" ]; then
-            echo "lib/d8.jar not found in $BT_DIR"
-            ls "$BT_DIR" "$BT_DIR/lib" || true
+          SRC="$BT/30.0.3"
+          if [ ! -f "$SRC/dx" ] || [ ! -f "$SRC/lib/dx.jar" ]; then
+            echo "dx not found in $SRC"
+            ls "$SRC" || true
             exit 1
           fi
 
-          cat > "$BT_DIR/dx" <<'EOF'
-          #!/bin/bash
-          set -e
-          OUT="classes.dex"
-          MIN="26"
-          IN=""
-          while [ $# -gt 0 ]; do
-            case "$1" in
-              --output=*) OUT="${1#--output=}" ;;
-              --min-sdk-version) MIN="$2"; shift ;;
-              --dex) ;;
-              *) IN="$1" ;;
-            esac
-            shift
-          done
-          HERE="$(cd "$(dirname "$0")" && pwd)"
-          TMP=$(mktemp -d)
-          mapfile -t FILES < <(find "$IN" -name '*.class')
-          "$JAVA_HOME_17_X64/bin/java" -cp "$HERE/lib/d8.jar" com.android.tools.r8.D8 --min-api "$MIN" --output "$TMP" "${FILES[@]}"
-          mv "$TMP/classes.dex" "$OUT"
-          EOF
-          chmod +x "$BT_DIR/dx"
-          ls -l "$BT_DIR/dx"
+          NEWEST=$(ls "$BT" | sort -V | tail -n 1)
+          DST="$BT/$NEWEST"
+          echo "Copying dx into: $DST"
+          mkdir -p "$DST/lib"
+          cp "$SRC/dx" "$DST/dx"
+          cp "$SRC/lib/dx.jar" "$DST/lib/dx.jar"
+          chmod +x "$DST/dx"
+          ls -l "$DST/dx"
+          java -version
 
       - name: Build APK
         run: cargo quad-apk build --release
