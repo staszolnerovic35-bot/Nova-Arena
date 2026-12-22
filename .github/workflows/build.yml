@@ -30,22 +30,40 @@ jobs:
       - name: Install cargo-quad-apk
         run: cargo install cargo-quad-apk
 
-      - name: Select NDK and fix tool names
+      - name: Select NDK and fix tools
         run: |
           NDK_DIR="$ANDROID_SDK_ROOT/ndk"
-          echo "Available NDK versions:"
-          ls "$NDK_DIR"
           NDK_VER=$(ls "$NDK_DIR" | sort -V | tail -n 1)
           NDK_PATH="$NDK_DIR/$NDK_VER"
-          BIN="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          LLVM="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64"
+          BIN="$LLVM/bin"
           echo "Using NDK: $NDK_PATH"
+
           for t in ar ranlib strip nm objcopy readelf; do
             if [ -e "$BIN/llvm-$t" ] && [ ! -e "$BIN/aarch64-linux-android-$t" ]; then
               ln -s "$BIN/llvm-$t" "$BIN/aarch64-linux-android-$t"
-              echo "Created link for aarch64-linux-android-$t"
             fi
           done
-          ls -l "$BIN/aarch64-linux-android-ar"
+
+          UNWIND=$(find "$LLVM/" -path "*aarch64/libunwind.a" | head -n 1)
+          if [ -z "$UNWIND" ]; then
+            echo "libunwind.a not found"
+            exit 1
+          fi
+          UNWIND_DIR=$(dirname "$UNWIND")
+          echo "Using libunwind: $UNWIND"
+
+          STUB="$HOME/ndk-stub"
+          mkdir -p "$STUB"
+          echo "INPUT(-lunwind)" > "$STUB/libgcc.a"
+
+          LD="$BIN/aarch64-linux-android-ld"
+          rm -f "$LD"
+          printf '#!/bin/sh\nexec "%s/ld.lld" "$@" -L"%s" -L"%s" -z max-page-size=16384\n' "$BIN" "$UNWIND_DIR" "$STUB" > "$LD"
+          chmod +x "$LD"
+          cat "$LD"
+          "$LD" --version
+
           echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
@@ -62,3 +80,4 @@ jobs:
         with:
           name: NovaArena
           path: target/android-artifacts/release/apk/*.apk
+          if-no-files-found: error
