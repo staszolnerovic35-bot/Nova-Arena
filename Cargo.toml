@@ -1,0 +1,14 @@
+[package]
+name = "nova_arena"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+macroquad = "0.4"
+
+[package.metadata.android]
+package_name = "com.novaarena.game"
+label = "Nova Arena"
+build_targets = ["aarch64-linux-android"]
+android_version = 33
+target_sdk_version = 33
