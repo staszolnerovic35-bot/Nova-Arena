@@ -18,6 +18,12 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Install Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
       - name: Cache cargo
         uses: actions/cache@v4
         with:
@@ -61,13 +67,18 @@ jobs:
           rm -f "$LD"
           printf '#!/bin/sh\nexec "%s/ld.lld" "$@" -L"%s" -L"%s" -z max-page-size=16384\n' "$BIN" "$UNWIND_DIR" "$STUB" > "$LD"
           chmod +x "$LD"
-          cat "$LD"
           "$LD" --version
 
           echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Check Java
+        run: |
+          java -version
+          echo "JAVA_HOME=$JAVA_HOME"
+          ls "$JAVA_HOME/jre/lib/rt.jar" || ls "$JAVA_HOME/lib/rt.jar"
 
       - name: Build APK
         run: cargo quad-apk build --release
