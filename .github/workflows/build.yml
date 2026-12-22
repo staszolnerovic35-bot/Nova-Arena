@@ -18,7 +18,13 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Install Java 8
+      - name: Install Java 17 (for sdkmanager)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Java 8 (default for build)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -74,28 +80,30 @@ jobs:
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Provide dx from build-tools 30.0.3
+      - name: Install build-tools 30.0.3 and remove others
         run: |
-          BT="$ANDROID_SDK_ROOT/build-tools"
-          echo "Installed build-tools:"
-          ls "$BT"
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -path "*cmdline-tools*" -name sdkmanager -type f | head -n 1)
+          echo "sdkmanager: $SDKMANAGER"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "build-tools;30.0.3"
 
-          SRC="$BT/30.0.3"
-          if [ ! -f "$SRC/dx" ] || [ ! -f "$SRC/lib/dx.jar" ]; then
-            echo "dx not found in $SRC"
-            ls "$SRC" || true
+          BT="$ANDROID_SDK_ROOT/build-tools"
+          if [ ! -f "$BT/30.0.3/dx" ]; then
+            echo "dx not found in build-tools 30.0.3"
+            ls "$BT/30.0.3" || true
             exit 1
           fi
 
-          NEWEST=$(ls "$BT" | sort -V | tail -n 1)
-          DST="$BT/$NEWEST"
-          echo "Copying dx into: $DST"
-          mkdir -p "$DST/lib"
-          cp "$SRC/dx" "$DST/dx"
-          cp "$SRC/lib/dx.jar" "$DST/lib/dx.jar"
-          chmod +x "$DST/dx"
-          ls -l "$DST/dx"
-          java -version
+          for d in "$BT"/*; do
+            if [ "$(basename "$d")" != "30.0.3" ]; then
+              sudo rm -rf "$d"
+            fi
+          done
+          echo "Remaining build-tools:"
+          ls "$BT"
 
       - name: Build APK
         run: cargo quad-apk build --release
