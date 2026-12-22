@@ -37,8 +37,11 @@ jobs:
           if [ -z "$NDK_VER" ]; then
             NDK_VER=$(ls "$NDK_DIR" | sort -V | tail -n 1)
           fi
-          echo "ANDROID_NDK_HOME=$NDK_DIR/$NDK_VER" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$NDK_DIR/$NDK_VER" >> "$GITHUB_ENV"
+          NDK_PATH="$NDK_DIR/$NDK_VER"
+          echo "Using NDK: $NDK_PATH"
+          echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Build APK
