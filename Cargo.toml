@@ -10,5 +10,5 @@ macroquad = "0.4"
 package_name = "com.novaarena.game"
 label = "Nova Arena"
 build_targets = ["aarch64-linux-android"]
-android_version = 33
-target_sdk_version = 33
+android_version = 34
+target_sdk_version = 34
