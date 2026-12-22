@@ -1,0 +1,54 @@
+name: Build Android APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.toml') }}
+
+      - name: Install cargo-quad-apk
+        run: cargo install cargo-quad-apk
+
+      - name: Select Android NDK
+        run: |
+          NDK_DIR="$ANDROID_SDK_ROOT/ndk"
+          NDK_VER=$(ls "$NDK_DIR" | grep '^25\.' | head -n 1)
+          if [ -z "$NDK_VER" ]; then
+            NDK_VER=$(ls "$NDK_DIR" | sort -V | tail -n 1)
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR/$NDK_VER" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_DIR/$NDK_VER" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: cargo quad-apk build --release
+
+      - name: Find APK files
+        run: find target -name "*.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaArena
+          path: target/android-artifacts/release/apk/*.apk
