@@ -1,4 +1,4 @@
-name: Build Android APK
+  name: Build Android APK
 
 on:
   push:
@@ -74,11 +74,51 @@ jobs:
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Check Java
+      - name: Provide dx wrapper
         run: |
-          java -version
-          echo "JAVA_HOME=$JAVA_HOME"
-          ls "$JAVA_HOME/jre/lib/rt.jar" || ls "$JAVA_HOME/lib/rt.jar"
+          BT_ROOT="$ANDROID_SDK_ROOT/build-tools"
+          echo "Installed build-tools:"
+          ls "$BT_ROOT"
+          BT_LATEST=$(ls "$BT_ROOT" | sort -V | tail -n 1)
+          BT_SRC="$BT_ROOT/$BT_LATEST"
+          echo "Newest build-tools: $BT_SRC"
+
+          BT_DIR=$(ls -d "$BT_ROOT"/37.* 2>/dev/null | head -n 1)
+          if [ -z "$BT_DIR" ]; then
+            BT_DIR="$BT_ROOT/37.0.0"
+            ln -s "$BT_SRC" "$BT_DIR"
+          fi
+          echo "Using build-tools dir: $BT_DIR"
+
+          if [ ! -x "$BT_DIR/d8" ]; then
+            echo "d8 not found in $BT_DIR"
+            ls "$BT_DIR"
+            exit 1
+          fi
+
+          cat > "$BT_DIR/dx" <<'EOF'
+          #!/bin/bash
+          set -e
+          OUT="classes.dex"
+          MIN="26"
+          IN=""
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --output=*) OUT="${1#--output=}" ;;
+              --min-sdk-version) MIN="$2"; shift ;;
+              --dex) ;;
+              *) IN="$1" ;;
+            esac
+            shift
+          done
+          D8="$(dirname "$0")/d8"
+          TMP=$(mktemp -d)
+          mapfile -t FILES < <(find "$IN" -name '*.class')
+          "$D8" --min-api "$MIN" --output "$TMP" "${FILES[@]}"
+          mv "$TMP/classes.dex" "$OUT"
+          EOF
+          chmod +x "$BT_DIR/dx"
+          ls -l "$BT_DIR/dx"
 
       - name: Build APK
         run: cargo quad-apk build --release
